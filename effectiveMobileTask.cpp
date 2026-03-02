@@ -2,6 +2,8 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <windows.h>
+
 
 using namespace std;
 
@@ -12,6 +14,15 @@ struct ListNode
     ListNode *rand = nullptr;
     std::string data;
 };
+
+void freeList(ListNode* head) {
+    ListNode* current = head;
+    while (current) {
+        ListNode* nextNode = current->next;
+        delete current; // освобождаем память текущего узла
+        current = nextNode;
+    }
+}
 
 void serializeLinkedList(ListNode* head, const std::vector<int>& randIndices, const std::string& filename)
 {
@@ -34,7 +45,7 @@ void serializeLinkedList(ListNode* head, const std::vector<int>& randIndices, co
 
     if (nodes.size() != randIndices.size())
     {
-        std::cerr << "Ошибка: размер списка и вектора индексов rand не совпадает\n";
+        std::cerr << "Ошибка: размер списка и вектора индексов rand не совпадает\n" << nodes.size() << " " << randIndices.size();
         return;
     }
 
@@ -54,8 +65,68 @@ void serializeLinkedList(ListNode* head, const std::vector<int>& randIndices, co
     out.close();
 }
 
+ListNode* deserializeLinkedList(const std::string& filename)
+{
+    std::ifstream in(filename, std::ios::binary);
+    if (!in.is_open())
+    {
+        std::cerr << "Ошибка открытия файла\n";
+        return nullptr;
+    }
+
+    int numNodes = 0;
+    in.read(reinterpret_cast<char*>(&numNodes), sizeof(int));
+
+    if (numNodes <= 0)
+        return nullptr;
+
+    std::vector<int> randIndices;
+    std::vector<ListNode*> nodes;
+
+    ListNode* head = new ListNode();
+    ListNode* cur = head;
+
+    for (int i = 0; i < numNodes; i++)
+    {
+        short strSize = 0;
+        in.read(reinterpret_cast<char*>(&strSize), sizeof(short));
+
+        std::string str(strSize, '\0');
+        in.read(&str[0], strSize);
+        cur->data = str;
+
+        int randIdx = 0;
+        in.read(reinterpret_cast<char*>(&randIdx), sizeof(int));
+        randIndices.push_back(randIdx);
+
+        nodes.push_back(cur);
+
+        if (i < numNodes)
+        {
+            cur->next = new ListNode();
+            cur->next->prev = cur;
+            cur = cur->next;
+        }
+    }
+
+    cur = cur->prev;
+    delete cur->next;
+    cur->next = nullptr;
+
+    // Restore random pointers
+    for (int i = 0; i < numNodes; i++)
+    {
+        if (randIndices[i] >= 0 && randIndices[i] < numNodes)
+            nodes[i]->rand = nodes[randIndices[i]];
+    }
+
+    in.close();
+    return head;
+}
+
 int main()
 {
+    SetConsoleOutputCP(CP_UTF8);
 
     std::string fname = "inlet.in";
     std::ifstream file(fname);
@@ -95,8 +166,6 @@ int main()
             curNode->prev = randPointers[j];
             j++;
 
-            std::cout << "Data: " << data << std::endl;
-            std::cout << "Number: " << number << std::endl;
         }
         else
         {
@@ -119,11 +188,40 @@ int main()
         } 
     }
 
+
     curNode = headNode;
+    int k = 0;
+    while (curNode)
+    {
+        cout << k << " : "<< curNode->data << " " << curNode->rand << " \n";
+        curNode = curNode->next;
+        k++;
+    }
+
     std::string ofname = "outlet.out";
 
     serializeLinkedList(headNode, randInd, ofname);
+    freeList(headNode);
+    headNode = nullptr;
+    randInd.clear();
+    randPointers.clear();
 
-    file.close();
+    std::string ifname = "outlet.out";
+
+    headNode = deserializeLinkedList(ifname);
+    
+    curNode = headNode;
+
+    k = 0;
+    while (curNode)
+    {
+        cout << k << " : "<< curNode->data << " " << curNode->rand << " \n";
+        curNode = curNode->next;
+        k++;
+    }
+
+    freeList(headNode);
+    headNode = nullptr;
+
     return 0;
 }
